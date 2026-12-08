@@ -83,6 +83,11 @@ async def _rule(_: Request, exc: RuleError):
     return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
 
 
+@app.exception_handler(kiln_schedule.RuleError)
+async def _schedule_rule(_: Request, exc: kiln_schedule.RuleError):
+    return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+
 class LoginBody(BaseModel):
     username: str
     password: str
@@ -150,7 +155,13 @@ def api_mes_cars(
     x_token: str | None = Header(default=None),
 ):
     _user(authorization, x_token)
-    return {"items": formatters.format_car_list(kiln_cars.list_cars(conn()))}
+    items = formatters.format_car_list(kiln_cars.list_cars(conn()))
+    for item in items:
+        item["formal_load_count"] = conn().execute(
+            "SELECT COUNT(*) FROM car_loads WHERE car_no=? AND ledger='formal'",
+            (item["car_no"],),
+        ).fetchone()[0]
+    return {"items": items}
 
 
 @app.get("/api/mes/reclaim")
@@ -172,6 +183,36 @@ def api_mes_booths(
     return {"items": spray_booth.list_booths(conn())}
 
 
+class CarLoadBody(BaseModel):
+    car_no: str
+    worker: str
+    approach: str = Field(pattern="^(jia|yi)$")
+    tile_count: int = 20
+    payload_tag: str | None = None
+
+
+@app.post("/api/mes/cars/load")
+def api_mes_car_load(
+    body: CarLoadBody,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    user = _user(authorization, x_token, write=True)
+    if user["username"] != body.worker:
+        raise HTTPException(403, "席位与装车工不一致")
+    try:
+        return kiln_schedule.request_car_load(
+            conn(),
+            car_no=body.car_no,
+            worker=body.worker,
+            approach=body.approach,
+            tile_count=body.tile_count,
+            payload_tag=body.payload_tag,
+        )
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+
+
 @app.get("/api/mes/schedule")
 def api_mes_schedule(
     car: str | None = Query(default=None),
@@ -190,7 +231,13 @@ def api_mes_mutex(
     x_token: str | None = Header(default=None),
 ):
     _user(authorization, x_token)
-    return {"items": mutex_lane.recent(conn())}
+    locks = [
+        dict(r)
+        for r in conn().execute(
+            "SELECT * FROM lane_locks ORDER BY id DESC"
+        ).fetchall()
+    ]
+    return {"items": mutex_lane.recent(conn()), "lane_locks": locks}
 
 
 @app.get("/api/mes/recipes")

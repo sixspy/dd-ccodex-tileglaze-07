@@ -114,6 +114,26 @@ SCHEMA = [
         detail TEXT,
         created_at TEXT
     )""",
+    """CREATE TABLE IF NOT EXISTS lane_locks (
+        id INTEGER PRIMARY KEY,
+        lock_name TEXT UNIQUE NOT NULL,
+        holder TEXT NOT NULL,
+        created_at TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS car_loads (
+        id INTEGER PRIMARY KEY,
+        car_no TEXT NOT NULL,
+        worker TEXT NOT NULL,
+        tile_count INTEGER NOT NULL,
+        approach TEXT NOT NULL,
+        ledger TEXT NOT NULL DEFAULT 'formal',
+        promoted INTEGER NOT NULL DEFAULT 0,
+        returned INTEGER NOT NULL DEFAULT 0,
+        tile_destination TEXT NOT NULL DEFAULT 'car',
+        run_id INTEGER,
+        payload_tag TEXT,
+        created_at TEXT
+    )""",
     "CREATE INDEX IF NOT EXISTS idx_runs_status ON glaze_runs(status)",
     "CREATE INDEX IF NOT EXISTS idx_runs_car ON glaze_runs(car_no)",
     "CREATE INDEX IF NOT EXISTS idx_runs_no ON glaze_runs(run_no)",

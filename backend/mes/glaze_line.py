@@ -86,7 +86,7 @@ def log_event(conn: sqlite3.Connection, run_id: int, event_type: str, detail: st
     conn.commit()
 
 
-def create_run(conn: sqlite3.Connection, **fields: Any) -> dict[str, Any]:
+def create_run(conn: sqlite3.Connection, commit: bool = True, **fields: Any) -> dict[str, Any]:
     fields.setdefault("created_at", _now())
     fields.setdefault("updated_at", fields["created_at"])
     fields.setdefault("status", "draft")
@@ -96,7 +96,8 @@ def create_run(conn: sqlite3.Connection, **fields: Any) -> dict[str, Any]:
         f"INSERT INTO glaze_runs ({','.join(keys)}) VALUES ({','.join('?' for _ in keys)})",
         vals,
     )
-    conn.commit()
+    if commit:
+        conn.commit()
     return get_run(conn, int(cur.lastrowid))
 
 
@@ -119,6 +120,33 @@ def status_summary(conn: sqlite3.Connection) -> dict[str, int]:
 def sort_key_for(field: str) -> str:
     allowed = {"run_no", "car_no", "status", "viscosity_cp", "wet_g", "created_at"}
     return field if field in allowed else "id"
+
+
+def open_run_for_car(
+    conn: sqlite3.Connection, car_no: str, worker: str, commit: bool = True
+) -> dict[str, Any]:
+    """同车开淋去重：本流程同车已有在制批次时复用，绝不开第二笔。"""
+    existing = conn.execute(
+        """SELECT * FROM glaze_runs
+           WHERE car_no=? AND status != 'closed' AND run_no LIKE 'TG-F07-%'
+           ORDER BY id DESC LIMIT 1""",
+        (car_no,),
+    ).fetchone()
+    if existing:
+        return dict(existing)
+    n = conn.execute(
+        "SELECT COUNT(*) FROM glaze_runs WHERE run_no LIKE 'TG-F07-%'"
+    ).fetchone()[0]
+    run_no = f"TG-F07-{car_no}-{n + 1:03d}"
+    return create_run(
+        conn,
+        commit=commit,
+        run_no=run_no,
+        car_no=car_no,
+        glaze_code="GZ-F07-Race",
+        status="kiln_wait",
+        note=f"f07装车开淋：{worker}",
+    )
 
 def viscosity_hint_0(ctx: dict[str, object] | None = None) -> dict[str, object]:
     """glaze_line 领域提示 #0，供 policy/总览引用。"""

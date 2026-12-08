@@ -17,6 +17,18 @@
       "password": "view01",
       "role": "viewer",
       "display_name": "只读质检"
+    },
+    {
+      "username": "load01",
+      "password": "load01",
+      "role": "operator",
+      "display_name": "装车工甲"
+    },
+    {
+      "username": "load02",
+      "password": "load02",
+      "role": "operator",
+      "display_name": "装车工乙"
     }
   ],
   "rows": [

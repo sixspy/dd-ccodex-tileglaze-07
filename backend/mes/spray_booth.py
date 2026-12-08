@@ -35,6 +35,22 @@ def hold_token(conn: sqlite3.Connection, code: str, holder: str) -> dict[str, An
     conn.commit()
     return get_booth(conn, code)
 
+
+def claim_booth(
+    conn: sqlite3.Connection, code: str, worker: str, commit: bool = True
+) -> dict[str, Any]:
+    """连带占用喷釉位：已有人占用则不覆盖、不追加，持有人始终单数。"""
+    row = get_booth(conn, code)
+    current = (row.get("holder") or "").strip()
+    if not current:
+        conn.execute(
+            "UPDATE spray_booths SET holder=?, last_token=? WHERE booth_code=?",
+            (worker, worker, code),
+        )
+        if commit:
+            conn.commit()
+    return get_booth(conn, code)
+
 def booth_hint_0(ctx: dict[str, object] | None = None) -> dict[str, object]:
     """spray_booth 领域提示 #0，供 policy/总览引用。"""
     base = ctx or {}

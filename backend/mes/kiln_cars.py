@@ -41,6 +41,21 @@ def attach_run(conn: sqlite3.Connection, car_no: str, run_id: int) -> dict[str, 
     return get_car(conn, car_no)
 
 
+def claim_loaded(conn: sqlite3.Connection, car_no: str, run_id: int) -> bool:
+    """条件式装车：仅当窑车仍空闲才允许置 loaded（CAS，防双路假绿）。
+
+    返回 True 表示本次调用抢到装车态；False 表示已被他路置为已装。
+    不自行 commit，由调用方在同一事务内提交。
+    """
+    cur = conn.execute(
+        """UPDATE kiln_cars
+           SET last_run_id=?, load_status='loaded', updated_at=?
+           WHERE car_no=? AND load_status='idle'""",
+        (run_id, _now(), car_no),
+    )
+    return cur.rowcount == 1
+
+
 def pressure_flag(conn: sqlite3.Connection, car_no: str, ok: bool) -> dict[str, Any]:
     conn.execute(
         "UPDATE kiln_cars SET pressure_ok=?, updated_at=? WHERE car_no=?",
